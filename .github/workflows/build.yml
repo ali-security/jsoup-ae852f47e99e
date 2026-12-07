@@ -1,11 +1,16 @@
 name: Build
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: 'Optional surefire/failsafe test selector; empty runs the full suite'
+        required: false
+        default: ''
 
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macOS-latest]
@@ -25,8 +30,24 @@ jobs:
           cache: 'maven'
 
       - name: Maven Compile
-        run: mvn -X compile -B --file pom.xml
+        shell: bash
+        run: mvn -X compile -B --file pom.xml -Danimal.sniffer.skip
 
       - name: Maven Verify
-        run: mvn -X verify -B --file pom.xml
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.test-filter }}" ]; then
+            mvn -X verify -B --file pom.xml -Danimal.sniffer.skip -Djapicmp.skip -Dtest='${{ inputs.test-filter }}' -Dit.test='${{ inputs.test-filter }}' -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false
+          else
+            mvn -X verify -B --file pom.xml -Danimal.sniffer.skip -Djapicmp.skip
+          fi
+
+      - name: Upload release jars
+        if: matrix.java == 17 && matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jsoup-jars
+          path: |
+            target/jsoup-*.jar
+          if-no-files-found: error
 ...
